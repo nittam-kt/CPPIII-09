@@ -158,6 +158,7 @@
     <ClInclude Include="..\TinyUniDx\include\Input.h" />
     <ClInclude Include="..\TinyUniDx\include\Shader.h" />
     <ClInclude Include="CPP3.h" />
+    <ClInclude Include="Cube.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="PlayerLoop.h" />
     <ClInclude Include="Resource.h" />
@@ -168,6 +169,7 @@
     <ClCompile Include="..\TinyUniDx\src\Input.cpp" />
     <ClCompile Include="..\TinyUniDx\src\Shader.cpp" />
     <ClCompile Include="CPP3.cpp" />
+    <ClCompile Include="Cube.cpp" />
     <ClCompile Include="PlayerLoop.cpp" />
   </ItemGroup>
   <ItemGroup>

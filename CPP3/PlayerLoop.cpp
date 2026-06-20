@@ -7,6 +7,7 @@
 #include "D3DManager.h"
 #include "Shader.h"
 #include "Input.h"
+#include "Cube.h"
 
 
 using namespace std;
@@ -14,7 +15,8 @@ using namespace DirectX;
 using namespace SimpleMath;
 using namespace UniDx;
 
-D3D11_BUFFER_DESC vbDesc;
+// 描画物
+Cube cube;
 
 // シェーダー
 Shader spriteShader;
@@ -34,29 +36,41 @@ std::unique_ptr<SpriteBatch> g_spriteBatch;
 std::unique_ptr<SpriteFont>  g_spriteFont;
 
 
-// １頂点の形式
-struct VertexType
-{
-    Vector3 Pos;	// 座標
-    Vector4 Color;  // 色
-};
-
-// 三角形を作るため、頂点を３つ作る
-VertexType v[3] = {
-    { {-0.5,-0.5,0.5}, {0,1,0,1} },
-    { {-0.5,0.5,0.5}, {1,0,0,1 }},
-    { {0.5,-0.5,0.5}, {0,0,1,1} }
-};
-
 static const float fov = 60.0f;
 static const float nearClip = 0.1f;
 static const float farClip = 1000.0f;
 static const float aspect = 16.0f / 9.0f;
 
+Vector3 position = Vector3::Zero;
+Quaternion rotation = Quaternion::Identity;
+Vector3 scale = Vector3::One;
+
+float pitch = 0.0f;
+float yaw = 0.0f;
+float targetDistance = 1.0f;
+
 
 Matrix GetProjectionMatrix()
 {
     return XMMatrixPerspectiveFovLH(XMConvertToRadians(fov), aspect, nearClip, farClip);
+}
+
+Matrix GetWorldMatrix()
+{
+    Matrix S = XMMatrixScaling(scale.x, scale.y, scale.z);
+    Matrix R = XMMatrixRotationQuaternion(rotation);
+    Matrix T = XMMatrixTranslation(position.x, position.y, position.z);
+    return S * R * T;
+}
+
+Matrix GetCameraMatrix()
+{
+    Matrix R = XMMatrixRotationRollPitchYaw(pitch, yaw, 0.0f);
+    Matrix T = XMMatrixTranslation(0, 0, -targetDistance);
+    Matrix cameraToWorld = T * R;
+
+    XMVECTOR det;
+    return XMMatrixInverse(&det, cameraToWorld);
 }
 
 //   Initialize(HWND hWnd)
@@ -78,14 +92,6 @@ void PlayerLoop::Initialize(HWND hWnd)
     g_spriteBatch = std::make_unique<SpriteBatch>(D3DManager::getInstance()->GetContext().Get());
     g_spriteFont = std::make_unique<SpriteFont>(D3DManager::getInstance()->GetDevice().Get(), L"M PLUS 1.spritefont");
 
-    // 作成するバッファの仕様を決める    
-    vbDesc.BindFlags = D3D11_BIND_VERTEX_BUFFER;	// デバイスにバインドするときの種類(頂点バッファ、インデックスバッファ、定数バッファなど)
-    vbDesc.ByteWidth = sizeof(v);					// 作成するバッファのバイトサイズ
-    vbDesc.MiscFlags = 0;							// その他のフラグ
-    vbDesc.StructureByteStride = 0;					// 構造化バッファの場合、その構造体のサイズ
-    vbDesc.Usage = D3D11_USAGE_DEFAULT;				// 作成するバッファの使用法
-    vbDesc.CPUAccessFlags = 0;
-
     // フレームごとにGPUで共通利用する定数バッファ
     D3D11_BUFFER_DESC desc{};
     desc.ByteWidth = sizeof(ConstantBuffer);
@@ -93,6 +99,9 @@ void PlayerLoop::Initialize(HWND hWnd)
     desc.CPUAccessFlags = 0;
     desc.Usage = D3D11_USAGE_DEFAULT;
     D3DManager::getInstance()->GetDevice()->CreateBuffer(&desc, nullptr, constantBuffer.GetAddressOf());
+
+    // 有効化
+    cube.OnEnable();
 }
 
 
@@ -159,39 +168,63 @@ void PlayerLoop::update()
     Input::update();
     if(Input::GetKey(Keyboard::A))
     {
-        v[0].Pos.x -= 0.01f;
-        v[1].Pos.x -= 0.01f;
-        v[2].Pos.x -= 0.01f;
+        position.x -= 0.01f;
     }
     if(Input::GetKey(Keyboard::D))
     {
-        v[0].Pos.x += 0.01f;
-        v[1].Pos.x += 0.01f;
-        v[2].Pos.x += 0.01f;
+        position.x += 0.01f;
     }
     if(Input::GetKey(Keyboard::W))
     {
-        v[0].Pos.y += 0.01f;
-        v[1].Pos.y += 0.01f;
-        v[2].Pos.y += 0.01f;
+        position.y += 0.01f;
     }
     if(Input::GetKey(Keyboard::S))
     {
-        v[0].Pos.y -= 0.01f;
-        v[1].Pos.y -= 0.01f;
-        v[2].Pos.y -= 0.01f;
+        position.y -= 0.01f;
     }
     if(Input::GetKey(Keyboard::Up))
     {
-        v[0].Pos.z += 0.01f;
-        v[1].Pos.z += 0.01f;
-        v[2].Pos.z += 0.01f;
+        position.z += 0.01f;
     }
     if(Input::GetKey(Keyboard::Down))
     {
-        v[0].Pos.z -= 0.01f;
-        v[1].Pos.z -= 0.01f;
-        v[2].Pos.z -= 0.01f;
+        position.z -= 0.01f;
+    }
+    if(Input::GetKey(Keyboard::Q))
+    {
+        auto r = XMQuaternionRotationAxis(
+            Vector3::Up, 0.01f);
+        rotation *= r;
+    }
+    if(Input::GetKey(Keyboard::E))
+    {
+        auto r = XMQuaternionRotationAxis(
+            Vector3::Up, -0.01f);
+        rotation *= r;
+    }
+    if(Input::GetKey(Keyboard::Z))
+    {
+        scale = Vector3(scale.x + 0.1f, scale.y + 0.1f, scale.z + 0.1f);
+    }
+    if(Input::GetKey(Keyboard::X))
+    {
+        scale = Vector3(scale.x - 0.1f, scale.y - 0.1f, scale.z - 0.1f);
+    }
+    if(Input::GetKey(Keyboard::I))
+    {
+        pitch -= 0.01f;
+    }
+    if(Input::GetKey(Keyboard::K))
+    {
+        pitch += 0.01f;
+    }
+    if(Input::GetKey(Keyboard::J))
+    {
+        yaw += 0.01f;
+    }
+    if(Input::GetKey(Keyboard::L))
+    {
+        yaw -= 0.01f;
     }
 }
 
@@ -201,9 +234,9 @@ void PlayerLoop::render()
 {
     // 定数バッファ
     ConstantBuffer cb{};
-    cb.world = Matrix::Identity;
-    cb.view = Matrix::Identity;
-    cb.projection = Matrix::Identity;
+    cb.world = GetWorldMatrix();
+    cb.view = GetCameraMatrix();
+    cb.projection = GetProjectionMatrix();
     D3DManager::getInstance()->GetContext()->UpdateSubresource(constantBuffer.Get(), 0, nullptr, &cb, 0, 0);
 
     // 定数バッファ更新
@@ -211,29 +244,11 @@ void PlayerLoop::render()
     D3DManager::getInstance()->GetContext()->VSSetConstantBuffers(ConstantBufferSlot, 1, cbs);
     D3DManager::getInstance()->GetContext()->PSSetConstantBuffers(ConstantBufferSlot, 1, cbs);
 
-    // 頂点バッファの作成
-    ComPtr<ID3D11Buffer> vb;
-    D3D11_SUBRESOURCE_DATA initData = { &v[0], sizeof(v), 0 };	// 書き込むデータ
-    D3DManager::getInstance()->GetDevice()->CreateBuffer(&vbDesc, &initData, &vb);
-
-    // 頂点バッファを描画で使えるようにセットする
-    UINT stride = sizeof(VertexType);
-    UINT offset = 0;
-    D3DManager::getInstance()->GetContext()->IASetVertexBuffers(0, 1, vb.GetAddressOf(), &stride, &offset);
-
-    // プロミティブ・トポロジーをセット
-    D3DManager::getInstance()->GetContext()->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-
-    //-----------------------------
     // シェーダーをセット
-    //-----------------------------
     spriteShader.SetToContext();
 
-    //-----------------------------
-    // 描画実行
-    //-----------------------------
-    // デバイスコンテキスト、上記のセットした内容で描画する
-    D3DManager::getInstance()->GetContext()->Draw(3, 0);
+    // 描画
+    cube.Render();
 }
 
 
@@ -243,8 +258,8 @@ void PlayerLoop::renderUI()
     // 文字の描画
     g_spriteBatch->Begin();
 
-    std::wstring str1 = std::to_wstring(v[0].Pos.z);
-    std::wstring str2 = std::to_wstring(2);
+    std::wstring str1 = std::to_wstring(position.z);
+    std::wstring str2 = std::to_wstring(position.x);
 
     g_spriteFont->DrawString(g_spriteBatch.get(),
         str1.c_str(),
